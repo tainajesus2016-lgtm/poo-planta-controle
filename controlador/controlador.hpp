@@ -2,10 +2,20 @@
 
 #include <string>
 
-// O Controlador junta as partes: Arquivos + Estrategia.
-// O main apenas interpreta os argumentos e chama executar().
+#include "dependencias.hpp"
+
+// Nucleo do programa: le, decide, reconcilia e publica.
+//
+// O Controlador conhece somente as portas de Dependencias. Nao inclui
+// "arquivos.hpp", "leitor_planta.hpp" nem qualquer adaptador concreto.
+// Para trocar uma peca, mude a fabrica; para acrescentar comportamento,
+// implemente uma interface.
 class Controlador {
 public:
+    Controlador(Dependencias dependencias);
+
+    // Atalho de compatibilidade: monta as dependencias padrao para uma pasta.
+    // A ligacao concreta acontece na fabrica, nao aqui.
     Controlador(std::string pasta_dados);
 
     // Retorna o codigo de saida do programa.
@@ -13,5 +23,7 @@ public:
     int executar(bool uma_vez, double intervalo, double obsolescencia);
 
 private:
-    std::string pasta_dados_;
+    int processar(double obsolescencia);
+
+    Dependencias dependencias_;
 };

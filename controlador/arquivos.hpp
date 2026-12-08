@@ -1,14 +1,18 @@
 #pragma once
 
-#include "modelo.hpp"
-
 #include <string>
 #include <vector>
 
-// Toda leitura e gravacao de arquivo passa por esta classe.
+#include "leitor_planta.hpp"
+#include "modelo.hpp"
+#include "publicadores_arquivo.hpp"
+#include "repositorio_estado_arquivo.hpp"
+
+// Fachada de compatibilidade para os testes e para usos antigos.
 //
-// A pasta de dados (normalmente "dados") e guardada uma unica vez.
-// Cada metodo monta o caminho do arquivo correspondente.
+// Ela nao concentra mais a implementacao: apenas delega aos adaptadores.
+// Codigo novo deve preferir as portas de "portas.hpp" e a fabrica; assim
+// trocar um destino nao exige mexer nesta classe.
 class Arquivos {
 public:
     Arquivos(std::string pasta);
@@ -28,9 +32,8 @@ public:
     void salvar_estado(const EstadoControlador& estado) const;
 
 private:
-    // Junta a pasta com o nome do arquivo.
-    // Exemplo: caminho("planta.json") devolve "dados/planta.json".
-    std::string caminho(const std::string& nome) const;
-
-    std::string pasta_;
+    LeitorPlanta leitor_;
+    PublicadorTelemetriaArquivo telemetria_;
+    PublicadorComandoArquivo comando_;
+    RepositorioEstadoArquivo estado_;
 };

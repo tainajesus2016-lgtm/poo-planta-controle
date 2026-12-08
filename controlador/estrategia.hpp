@@ -6,6 +6,8 @@
 
 // Padrao Strategy: a aquisicao nao precisa saber qual politica esta sendo usada.
 // Para trocar a politica, basta criar outra classe que herde de Estrategia.
+// Cada politica se cadastra em "registro_estrategias.hpp" no proprio .cpp;
+// assim o Controlador e o main nao precisam ser alterados.
 class Estrategia {
 public:
     virtual ~Estrategia() = default;

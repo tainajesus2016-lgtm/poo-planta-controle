@@ -300,6 +300,48 @@ Comece com Strategy quando variar a política; use Command se a solicitação de
 atuação precisar de identidade e rastreio. Para histórico, considere Repository.
 O esqueleto não determina sua hierarquia de classes.
 
+### 7.1. Organização em portas e adaptadores
+
+O controlador usa **portas** (interfaces pequenas) e **adaptadores** (arquivo,
+memória, relógio). O núcleo `Controlador` não inclui `arquivos.hpp`,
+`leitor_planta.hpp` nem `nlohmann/json.hpp`: ele recebe tudo em `Dependencias` e
+só conhece as abstrações de `portas.hpp`, `estrategia.hpp` e `regras_alarme.hpp`.
+A montagem concreta fica toda em `fabrica.cpp`.
+
+```text
+main -> fabrica -> Dependencias -> Controlador
+                                    |
+              +---------------------+---------------------+
+              |                     |                     |
+        FonteAquisicao      Publicador* / Estado      Estrategia
+              |                     |                     |
+         LeitorPlanta         ..._Arquivo            Histerese
+```
+
+| Princípio | Onde aparece |
+|---|---|
+| SRP | leitura, telemetria, comando, estado e relógio em adaptadores separados; `GerenciadorComandos` cuida só de ids |
+| OCP | política nova, alarme novo, origem nova e destino novo entram como classe nova |
+| LSP | todas as implementações devolvem os mesmos tipos e usam `nullopt` para “sem decisão” |
+| ISP | `FonteAquisicao`, `PublicadorTelemetria`, `PublicadorComando`, `RepositorioEstado`, `Relogio` e `GerenciadorComandos` são interfaces pequenas |
+| DIP | `Controlador` depende de `Dependencias`; classes concretas só em `fabrica.cpp` |
+
+Para acrescentar código sem apagar nada:
+
+| Necessidade | O que implementar | Registro |
+|---|---|---|
+| Política nova | classe que herda `Estrategia` | `registrar_estrategia("nome", ...)` no próprio `.cpp`; use `--estrategia nome` |
+| Alarme novo | classe que herda `RegraAlarme` | uma linha em `criar_regras_padrao()` |
+| Protocolo de ids novo | classe que herda `GerenciadorComandos` | montagem em `fabrica.cpp` |
+| Origem nova | classe que herda `FonteAquisicao` | montagem em `fabrica.cpp` |
+| Saída nova | `PublicadorTelemetria` ou `PublicadorComando` | montagem em `fabrica.cpp` |
+| Estado em outro lugar | classe que herda `RepositorioEstado` | montagem em `fabrica.cpp` |
+| Tempo de teste | classe que herda `Relogio` | injetar em `Dependencias` |
+
+`tests/cpp/autorais_arquitetura.cpp` demonstra a injeção com objetos em memória:
+uma `EstrategiaFixa` e uma `RegraFixa` são usadas pelo mesmo `Controlador`, sem
+arquivos e sem alterar as classes existentes.
+
 ## 8. Diagnóstico
 
 - Arquivo ausente: execute a planta e confirme o diretório de trabalho.

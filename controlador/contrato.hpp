@@ -29,5 +29,6 @@ const int timeout_comando_ciclos = 5;
 // Valores padrao da linha de comando.
 const double intervalo_padrao_s = 1.0;
 const double obsolescencia_padrao_s = 10.0;
+const char* const estrategia_padrao = "histerese";
 
 }  // namespace contrato

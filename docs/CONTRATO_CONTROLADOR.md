@@ -37,7 +37,7 @@ na planta nem decide o controle.
 
 ```text
 controlador --dados DIRETORIO [--uma-vez] [--intervalo SEGUNDOS]
-            [--obsolescencia SEGUNDOS]
+            [--obsolescencia SEGUNDOS] [--estrategia NOME]
 controlador --ajuda
 ```
 
@@ -47,6 +47,7 @@ controlador --ajuda
 | `--uma-vez` | processa uma aquisição e encerra | desligado |
 | `--intervalo SEGUNDOS` | espera entre leituras no modo contínuo | `1` |
 | `--obsolescencia SEGUNDOS` | idade máxima aceitável da aquisição | `10` |
+| `--estrategia NOME` | política de controle registrada | `histerese` |
 | `--ajuda` | mostra o uso e encerra | — |
 
 ### Códigos de saída
@@ -232,7 +233,8 @@ O estado persistido guarda o último id confirmado e o id pendente. A sequência
 ## 6. Política de controle
 
 A política inicial é histerese simples, sem setpoint contínuo. A interface
-`Estrategia` permite trocar a política depois sem alterar a aquisição.
+`Estrategia` permite trocar a política depois sem alterar a aquisição. O nome
+padrão é `histerese`; `--estrategia NOME` escolhe outra política registrada.
 
 | Grandeza | Liga em 100% | Desliga em 0% | Entre os limites |
 |---|---|---|---|
@@ -338,36 +340,104 @@ Quando não houver pendente, use `id_pendente: null` e
   ausente ou JSON inválido.
 - Testes Python autorais cobrem a lógica de leitura e apresentação.
 
-## 12. Estrutura C++ inicial
+## 12. Estrutura C++
+
+O controlador segue uma organização em **portas e adaptadores**. O núcleo não
+inclui nenhum adaptador concreto: ele recebe tudo pronto pela fábrica.
+
+```text
+main.cpp              interpreta a CLI
+fabrica.cpp           composition root: escolhe adaptadores e política
+controlador.cpp       núcleo: lê, decide, reconcilia, publica
+   |
+   +-- portas.hpp             FonteAquisicao, PublicadorTelemetria,
+   |                          PublicadorComando, RepositorioEstado, Relogio
+   +-- estrategia.hpp         Estrategia (Strategy) + Histerese padrão
+   +-- regras_alarme.hpp      RegraAlarme + AvaliadorAlarmes
+   +-- gerenciador_comandos   sessão, ciclo, ids, pendência, expiração
+   |
+   +-- adaptadores
+       leitor_planta.cpp                  FonteAquisicao -> planta.json
+       publicadores_arquivo.cpp           PublicadorTelemetria/Comando -> JSON
+       repositorio_estado_arquivo.cpp     RepositorioEstado -> JSON
+       relogio_sistema.cpp                Relogio -> relógio do sistema
+       validacao.cpp / json_util.cpp / tempo.cpp  apoio sem estado
+```
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `controlador/contrato.hpp` | constantes do contrato: versão, faixas, timeout e obsolescência |
-| `controlador/modelo.hpp` | `Leitura`, `Aquisicao`, `Atuadores`, `Comando`, `Alarme`, `EstadoControlador` |
-| `controlador/arquivos.hpp/.cpp` | `Arquivos`: toda a leitura e gravação dos quatro JSONs |
-| `controlador/estrategia.hpp/.cpp` | `Estrategia` (interface) e `Histerese` (política inicial) |
-| `controlador/controlador.hpp/.cpp` | orquestrar aquisição, decisão, estado e publicação |
-| `controlador/main.cpp` | interpretar a CLI e chamar o controlador |
+| `contrato.hpp` | constantes do contrato: versão, faixas, timeout, defaults e estratégia padrão |
+| `modelo.hpp` | `Leitura`, `Aquisicao`, `Atuadores`, `Comando`, `Alarme`, `EstadoControlador` |
+| `portas.hpp` | interfaces pequenas que o núcleo conhece |
+| `dependencias.hpp` | agrega as portas que o `Controlador` recebe |
+| `estrategia.hpp/.cpp` | `Estrategia` e a política padrão `Histerese` |
+| `regras_alarme.hpp/.cpp` | `RegraAlarme` e o catálogo sequencial |
+| `alarmes_padrao.hpp/.cpp` | regras do contrato e a ordem determinística |
+| `gerenciador_comandos.hpp` | porta do protocolo de ids e reconciliação |
+| `gerenciador_comandos_padrao.hpp/.cpp` | implementação da versão 1 do protocolo |
+| `controlador.hpp/.cpp` | orquestração, códigos de saída e laço contínuo |
+| `main.cpp` | interpretar a CLI e chamar o controlador |
+| `fabrica.hpp/.cpp` | único lugar que instancia classes concretas |
+| `arquivos.hpp/.cpp` | fachada de compatibilidade; delega aos adaptadores |
 | `tests/cpp/autorais_*.cpp` | testes dos objetos da equipe |
 
-A estrutura foi simplificada de propósito:
+### 12.1. Onde estender sem apagar código
 
-- **Uma classe de arquivos (`Arquivos`)** em vez de quatro classes separadas
-  (`LeitorPlanta`, `PublicadorTelemetria`, `PublicadorComando`,
-  `RepositorioEstado`). Assim, todos os caminhos e o formato dos JSONs ficam em
-  um único lugar, mais fácil de acompanhar.
-- **Nomes curtos** (`Estrategia`, `Histerese`, `Arquivos`) para reduzir a carga
-  de vocabulário enquanto se aprende C++.
-- O padrão **Strategy** continua preservado: `Controlador` depende de
-  `Estrategia`, e `Histerese` é apenas a primeira implementação.
-- `Arquivos` usa `std::string` para a pasta e para os caminhos; os ciclos e ids
-  são `int`. Não é necessário `std::filesystem` para acompanhar o código.
+| Necessidade | O que implementar | Como registrar |
+|---|---|---|
+| Política nova (PID, manual, tudo desligado) | classe que herda `Estrategia` | `registrar_estrategia("nome", ...)` no próprio `.cpp` |
+| Alarme novo | classe que herda `RegraAlarme` | uma linha em `criar_regras_padrao()` |
+| Protocolo de ids diferente | classe que herda `GerenciadorComandos` | montagem em `fabrica.cpp` |
+| Nova origem de dados | classe que herda `FonteAquisicao` | montagem em `fabrica.cpp` |
+| Nova saída (TCP, banco, memória) | `PublicadorTelemetria` ou `PublicadorComando` | montagem em `fabrica.cpp` |
+| Outro armazenamento de estado | classe que herda `RepositorioEstado` | montagem em `fabrica.cpp` |
+| Tempo controlado em teste | classe que herda `Relogio` | injetar em `Dependencias` |
 
-Os arquivos `.cpp` criados nesta etapa são esqueletos: os métodos ainda lançam
-`std::logic_error` com um `TODO`. Substitua um `TODO` por vez, começando pela
-leitura de `planta.json`, e rode os testes após cada mudança.
+Exemplo de política nova, em um arquivo próprio:
 
-### 12.1. Convenções para manter o código simples
+```cpp
+class TudoDesligado : public Estrategia {
+public:
+    std::optional<Atuadores> decidir(const Aquisicao&) override {
+        return Atuadores{};
+    }
+};
+
+namespace {
+[[maybe_unused]] const bool registrada = [] {
+    registrar_estrategia("desligado", [] {
+        return std::unique_ptr<Estrategia>(new TudoDesligado());
+    });
+    return true;
+}();
+}  // namespace
+```
+
+Depois disso, `controlador --estrategia desligado --dados dados --uma-vez`
+funciona sem alterar `main`, `Controlador`, `fabrica` ou qualquer teste.
+
+O registro estático funciona porque o `Makefile` compila e liga todos os `.cpp`
+de `controlador/` diretamente. Se o projeto passar a usar uma biblioteca
+estática, o linker pode descartar um objeto não referenciado e o registro
+desaparecer; nesse caso, a montagem explícita na fábrica é a alternativa.
+
+### 12.2. Princípios aplicados
+
+- **SRP**: cada classe tem uma razão para mudar e cada arquivo de dados tem um
+  único escritor. `Arquivos` foi dividido em leitura, publicação de telemetria,
+  publicação de comando, estado e relógio. O `GerenciadorComandos` cuida só do
+  protocolo de ids.
+- **OCP**: política, regra de alarme, origem, destino e relógio entram como
+  novas classes. Nada existente é editado, exceto a linha de registro quando a
+  ordem importa (alarmes).
+- **LSP**: toda implementação de porta devolve os mesmos tipos e respeita o
+  mesmo contrato; `nullopt` continua significando “não foi possível decidir”.
+- **ISP**: as portas têm um ou dois métodos. Não existe uma interface “Arquivos”
+  gorda obrigando um adaptador de rede a implementar estado.
+- **DIP**: `Controlador` depende apenas de `Dependencias` (abstrações). As
+  classes concretas aparecem somente em `fabrica.cpp`.
+
+### 12.3. Convenções para manter o código simples
 
 O código deve ser legível para quem está começando. Palavras-chave e recursos
 avançados só entram quando resolvem um problema real. Não use por hábito:
@@ -378,21 +448,21 @@ avançados só entram quando resolvem um problema real. Não use por hábito:
 | `constexpr` | `const` | `const` já garante que o valor não muda; `constexpr` só é útil para cálculo em tempo de compilação. |
 | `explicit` | construtor normal | O projeto não faz conversões implícitas de texto para objetos. |
 | `final` | classe normal | Não precisamos impedir herança. |
-| `std::move` | atribuição comum (`pasta_(pasta)`) | É micro-otimização; copiar um texto curto não é problema. |
-| `namespace { ... }` | funções normais no `.cpp` | O arquivo `main.cpp` é único e não precisa dessa proteção. |
 | `operator==` / `operator!=` | comparar os campos diretamente | Crie operadores apenas quando realmente forem usados. |
 
 Regras que continuam valendo:
 
 - `const` em valores fixos do contrato.
-- `virtual` e `override` são mantidos porque o padrão **Strategy** depende
-  deles; `override` também faz o compilador avisar se a assinatura estiver
-  errada.
+- `virtual`, `override` e destrutor virtual (`= default`) são mantidos porque
+  as portas e o padrão **Strategy** dependem deles; `override` também faz o
+  compilador avisar se a assinatura estiver errada.
 - `#pragma once` é o include guard padrão dos cabeçalhos.
-- `std::optional` representa campos que aceitam `null` no JSON.
-- `(void)parametro;` aparece apenas em esqueletos, para o compilador não reclamar
-  de parâmetro ainda não usado. Remova essa linha ao implementar o método.
-- Prefira nomes curtos e diretos (`Arquivos`, `Estrategia`, `Histerese`).
+- `std::optional` representa campos que aceitam `null` no JSON e “sem decisão”.
+- `std::unique_ptr` expressa posse; `std::move` é usado somente para transferir
+  essa posse (por exemplo, `Dependencias` e a lista de regras).
+- `namespace { ... }` é usado para funções auxiliares locais de um `.cpp`, para
+  não colidir com outro arquivo. Não é proteção contra o `main`.
+- Prefira nomes curtos e diretos (`Estrategia`, `Histerese`, `Relogio`).
 
 ## 13. Extensões compatíveis
 

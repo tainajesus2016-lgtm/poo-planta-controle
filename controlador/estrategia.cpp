@@ -1,6 +1,9 @@
 #include "estrategia.hpp"
 
 #include "contrato.hpp"
+#include "registro_estrategias.hpp"
+
+#include <memory>
 
 // Procura uma leitura pela tag. Devolve nullptr quando a tag nao existe.
 const Leitura* buscar_leitura(const Aquisicao& aquisicao,
@@ -51,3 +54,22 @@ std::optional<Atuadores> Histerese::decidir(const Aquisicao& aquisicao) {
 
     return atuais_;
 }
+
+// Registro da politica padrao. O objeto abaixo existe apenas pelo efeito do
+// construtor: cadastrar "histerese" no registro de estrategias.
+//
+// Uma politica nova segue o mesmo formato em um arquivo proprio. Nenhuma
+// linha deste arquivo precisa ser alterada.
+namespace {
+
+struct RegistroHisterese {
+    RegistroHisterese() {
+        registrar_estrategia("histerese", []() {
+            return std::unique_ptr<Estrategia>(new Histerese());
+        });
+    }
+};
+
+[[maybe_unused]] const RegistroHisterese registro_histerese;
+
+}  // namespace
