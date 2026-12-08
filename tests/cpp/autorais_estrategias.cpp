@@ -1,6 +1,5 @@
 #include "contrato.hpp"
 #include "estrategia.hpp"
-#include "estrategia_proporcional.hpp"
 #include "registro_estrategias.hpp"
 
 #include <iostream>

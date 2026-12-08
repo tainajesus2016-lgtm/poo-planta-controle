@@ -304,7 +304,7 @@ O esqueleto não determina sua hierarquia de classes.
 
 O controlador usa **portas** (interfaces pequenas) e **adaptadores** (arquivo,
 memória, relógio). O núcleo `Controlador` não inclui `arquivos.hpp`,
-`leitor_planta.hpp` nem `nlohmann/json.hpp`: ele recebe tudo em `Dependencias` e
+`leitores_arquivo.hpp` nem `nlohmann/json.hpp`: ele recebe tudo em `Dependencias` e
 só conhece as abstrações de `portas.hpp`, `estrategia.hpp` e `regras_alarme.hpp`.
 A montagem concreta fica toda em `fabrica.cpp`.
 
@@ -322,7 +322,7 @@ main -> fabrica -> Dependencias -> Controlador
 
 | Princípio | Onde aparece |
 |---|---|
-| SRP | leitura, telemetria, comando, estado e relógio em adaptadores separados; `GerenciadorComandos` cuida só de ids |
+| SRP | aquisição em `leitores_arquivo`, telemetria/comando em `publicadores_arquivo`, estado em repositório e relógio no composition root; `GerenciadorComandos` cuida só de ids |
 | OCP | política nova, alarme novo, origem nova e destino novo entram como classe nova |
 | LSP | todas as implementações devolvem os mesmos tipos e usam `nullopt` para “sem decisão” |
 | ISP | `FonteAquisicao`, `PublicadorTelemetria`, `PublicadorComando`, `RepositorioEstado`, `Relogio` e `GerenciadorComandos` são interfaces pequenas |

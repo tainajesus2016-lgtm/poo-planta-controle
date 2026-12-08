@@ -12,8 +12,9 @@ from pathlib import Path
 
 FORMATO_TIMESTAMP = "%Y-%m-%dT%H:%M:%SZ"
 
-# Histórico mantido apenas na memória do supervisor. O contrato não exige
-# persistência e o supervisor não escreve arquivos.
+# Histórico em memória usado como fallback quando o SQLite está indisponível.
+# O histórico persistente fica em ``supervisor/historico.py``; este módulo
+# continua sem depender do Streamlit.
 LIMITE_HISTORICO_PADRAO = 120
 
 

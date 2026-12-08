@@ -45,3 +45,11 @@ public:
 private:
     std::vector<std::unique_ptr<RegraAlarme>> regras_;
 };
+
+// Catalogo padrao de alarmes, na ordem deterministica do contrato.
+//
+// As implementacoes concretas das regras ficam neste mesmo modulo, mas cada
+// uma continua sendo uma classe independente de RegraAlarme. Para um alarme
+// novo, implemente a classe em um arquivo proprio e acrescente uma linha em
+// criar_regras_padrao().
+std::vector<std::unique_ptr<RegraAlarme>> criar_regras_padrao();

@@ -1,6 +1,6 @@
 #include "contrato.hpp"
 #include "controlador.hpp"
-#include "leitor_operador.hpp"
+#include "leitores_arquivo.hpp"
 
 #include <chrono>
 #include <filesystem>

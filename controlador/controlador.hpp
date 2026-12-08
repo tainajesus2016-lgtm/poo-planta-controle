@@ -8,7 +8,7 @@
 // Nucleo do programa: le, decide, reconcilia e publica.
 //
 // O Controlador conhece somente as portas de Dependencias. Nao inclui
-// "arquivos.hpp", "leitor_planta.hpp" nem qualquer adaptador concreto.
+// "arquivos.hpp", "leitores_arquivo.hpp" nem qualquer adaptador concreto.
 // Para trocar uma peca, mude a fabrica; para acrescentar comportamento,
 // implemente uma interface.
 class Controlador {

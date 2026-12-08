@@ -1,15 +1,28 @@
 #include "fabrica.hpp"
 
-#include "alarmes_padrao.hpp"
 #include "gerenciador_comandos_padrao.hpp"
-#include "leitor_operador.hpp"
-#include "leitor_planta.hpp"
+#include "leitores_arquivo.hpp"
 #include "publicadores_arquivo.hpp"
+#include "regras_alarme.hpp"
 #include "registro_estrategias.hpp"
-#include "relogio_sistema.hpp"
 #include "repositorio_estado_arquivo.hpp"
 
+#include <ctime>
 #include <string>
+
+namespace {
+
+// Adaptador padrao de tempo: relogio do sistema em segundos desde 1970.
+// E pequeno e usado somente aqui; por isso fica junto do composition root,
+// sem criar um arquivo proprio para uma unica funcao.
+class RelogioSistema : public Relogio {
+public:
+    long long agora_em_segundos() const override {
+        return static_cast<long long>(std::time(nullptr));
+    }
+};
+
+}  // namespace
 
 Dependencias dependencias_padrao(const std::string& pasta,
                                  const std::string& estrategia) {

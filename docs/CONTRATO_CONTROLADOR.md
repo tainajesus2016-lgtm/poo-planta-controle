@@ -379,15 +379,15 @@ controlador.cpp       núcleo: lê, decide, reconcilia, publica
    |
    +-- portas.hpp             FonteAquisicao, PublicadorTelemetria,
    |                          PublicadorComando, RepositorioEstado, Relogio
-   +-- estrategia.hpp         Estrategia (Strategy) + Histerese padrão
-   +-- regras_alarme.hpp      RegraAlarme + AvaliadorAlarmes
+   +-- estrategia.hpp         Estrategia (Strategy) + Histerese + Proporcional
+   +-- regras_alarme.hpp      RegraAlarme + AvaliadorAlarmes + catálogo padrão
    +-- gerenciador_comandos   sessão, ciclo, ids, pendência, expiração
    |
    +-- adaptadores
-       leitor_planta.cpp                  FonteAquisicao -> planta.json
+       leitores_arquivo.cpp               FonteAquisicao/FonteSolicitacao -> JSON
        publicadores_arquivo.cpp           PublicadorTelemetria/Comando -> JSON
        repositorio_estado_arquivo.cpp     RepositorioEstado -> JSON
-       relogio_sistema.cpp                Relogio -> relógio do sistema
+       relogio do sistema                 definido no composition root (fabrica.cpp)
        validacao.cpp / json_util.cpp / tempo.cpp  apoio sem estado
 ```
 
@@ -397,9 +397,8 @@ controlador.cpp       núcleo: lê, decide, reconcilia, publica
 | `modelo.hpp` | `Leitura`, `Aquisicao`, `Atuadores`, `Comando`, `Alarme`, `EstadoControlador` |
 | `portas.hpp` | interfaces pequenas que o núcleo conhece |
 | `dependencias.hpp` | agrega as portas que o `Controlador` recebe |
-| `estrategia.hpp/.cpp` | `Estrategia` e a política padrão `Histerese` |
-| `regras_alarme.hpp/.cpp` | `RegraAlarme` e o catálogo sequencial |
-| `alarmes_padrao.hpp/.cpp` | regras do contrato e a ordem determinística |
+| `estrategia.hpp/.cpp` | `Estrategia` e as políticas `Histerese` e `Proporcional` |
+| `regras_alarme.hpp/.cpp` | `RegraAlarme`, o catálogo sequencial e as regras do contrato |
 | `gerenciador_comandos.hpp` | porta do protocolo de ids e reconciliação |
 | `gerenciador_comandos_padrao.hpp/.cpp` | implementação da versão 1 do protocolo |
 | `controlador.hpp/.cpp` | orquestração, códigos de saída e laço contínuo |

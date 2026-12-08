@@ -5,6 +5,8 @@
 
 #include <memory>
 
+namespace {
+
 // Procura uma leitura pela tag. Devolve nullptr quando a tag nao existe.
 const Leitura* buscar_leitura(const Aquisicao& aquisicao,
                               const std::string& tag) {
@@ -29,6 +31,23 @@ bool leitura_utilizavel(const Leitura* leitura) {
     }
     return true;
 }
+
+double limitar(double valor) {
+    if (valor < contrato::atuador_min) {
+        return contrato::atuador_min;
+    }
+    if (valor > contrato::atuador_max) {
+        return contrato::atuador_max;
+    }
+    return valor;
+}
+
+// Erro positivo significa "abaixo do alvo": liga o atuador proporcionalmente.
+double calcular_saida(double valor, double alvo, double ganho) {
+    return limitar((alvo - valor) * ganho);
+}
+
+}  // namespace
 
 std::optional<Atuadores> Histerese::decidir(const Aquisicao& aquisicao) {
     const Leitura* nivel = buscar_leitura(aquisicao, "LT-01");
@@ -55,8 +74,26 @@ std::optional<Atuadores> Histerese::decidir(const Aquisicao& aquisicao) {
     return atuais_;
 }
 
-// Registro da politica padrao. O objeto abaixo existe apenas pelo efeito do
-// construtor: cadastrar "histerese" no registro de estrategias.
+std::optional<Atuadores> Proporcional::decidir(const Aquisicao& aquisicao) {
+    const Leitura* nivel = buscar_leitura(aquisicao, "LT-01");
+    const Leitura* temperatura = buscar_leitura(aquisicao, "TT-01");
+
+    if (!leitura_utilizavel(nivel) || !leitura_utilizavel(temperatura)) {
+        return std::nullopt;
+    }
+
+    Atuadores atuadores;
+    atuadores.bomba = calcular_saida(nivel->valor.value(),
+                                     contrato::nivel_alvo,
+                                     contrato::ganho_nivel);
+    atuadores.aquecedor = calcular_saida(temperatura->valor.value(),
+                                         contrato::temperatura_alvo,
+                                         contrato::ganho_temperatura);
+    return atuadores;
+}
+
+// Registro das politicas padrao. Os objetos abaixo existem apenas pelo efeito
+// do construtor: cadastrar cada nome no registro de estrategias.
 //
 // Uma politica nova segue o mesmo formato em um arquivo proprio. Nenhuma
 // linha deste arquivo precisa ser alterada.
@@ -70,6 +107,15 @@ struct RegistroHisterese {
     }
 };
 
+struct RegistroProporcional {
+    RegistroProporcional() {
+        registrar_estrategia("proporcional", []() {
+            return std::unique_ptr<Estrategia>(new Proporcional());
+        });
+    }
+};
+
 [[maybe_unused]] const RegistroHisterese registro_histerese;
+[[maybe_unused]] const RegistroProporcional registro_proporcional;
 
 }  // namespace
