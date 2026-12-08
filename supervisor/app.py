@@ -1,4 +1,8 @@
-"""Painel de supervisão; consome apenas a telemetria publicada pelo controlador."""
+"""Painel de supervisão; lê a telemetria e publica pedidos do operador.
+
+O controlador continua sendo o único escritor de ``comando_planta.json``. O
+painel grava apenas ``operador_comando.json`` e o histórico SQLite.
+"""
 
 import os
 import sys
@@ -11,7 +15,17 @@ RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from supervisor.historico import (
+    ErroHistorico,
+    NOME_BANCO,
+    carregar_historico,
+    contar_amostras,
+    exportar_csv,
+    registrar_telemetria,
+)
+from supervisor.operacao import carregar_solicitacao, salvar_solicitacao
 from supervisor.telemetria import (
+    LIMITE_HISTORICO_PADRAO,
     atualizar_historico,
     calcular_idade,
     carregar_telemetria,
@@ -26,7 +40,8 @@ from supervisor.telemetria import (
 # mas continua legível para diagnóstico.
 LIMITE_OBSOLESCENCIA_S = 10.0
 
-# A tela relê o arquivo publicado pelo controlador; não há broker nem banco.
+# A tela relê a telemetria do controlador; não há broker. O banco local guarda
+# apenas o histórico derivado, nunca decisões de controle.
 INTERVALO_ATUALIZACAO_S = 2
 
 
@@ -61,6 +76,71 @@ def mostrar_alarmes(alarmes):
         st.dataframe(alarmes, use_container_width=True)
 
 
+def _atuador(valor):
+    if type(valor) in (int, float) and 0 <= valor <= 100:
+        return float(valor)
+    return 0.0
+
+
+def mostrar_atuacao(dados, telemetria):
+    st.subheader("Atuação da planta")
+    atuadores = telemetria.get("atuadores")
+    if isinstance(atuadores, dict):
+        colunas = st.columns(2)
+        with colunas[0]:
+            st.metric("Bomba (observada)", f"{_atuador(atuadores.get('bomba')):.1f}%")
+        with colunas[1]:
+            st.metric(
+                "Aquecedor (observado)",
+                f"{_atuador(atuadores.get('aquecedor')):.1f}%",
+            )
+    else:
+        st.warning("A telemetria não possui o bloco de atuadores.")
+
+    solicitacao, erro = carregar_solicitacao(dados)
+    if erro:
+        st.warning(erro)
+
+    modo = solicitacao["modo"] if solicitacao else "automatico"
+    st.caption(
+        f"Modo solicitado: {modo}. O controlador valida o pedido e continua "
+        "sendo o único escritor de comando_planta.json."
+    )
+
+    atuais = solicitacao["atuadores"] if solicitacao else {}
+    with st.expander("Pedido de atuação"):
+        manual = st.toggle("Modo manual", value=modo == "manual")
+        bomba = st.slider(
+            "Bomba (%)",
+            min_value=0.0,
+            max_value=100.0,
+            value=_atuador(atuais.get("bomba")),
+            step=1.0,
+        )
+        aquecedor = st.slider(
+            "Aquecedor (%)",
+            min_value=0.0,
+            max_value=100.0,
+            value=_atuador(atuais.get("aquecedor")),
+            step=1.0,
+        )
+        if st.button("Aplicar pedido"):
+            try:
+                salvar_solicitacao(
+                    dados,
+                    "manual" if manual else "automatico",
+                    bomba,
+                    aquecedor,
+                )
+            except (OSError, ValueError) as falha:
+                st.error(f"Não foi possível gravar o pedido: {falha}")
+            else:
+                st.success(
+                    "Pedido publicado. Ele será aplicado quando o controlador "
+                    "processar a próxima aquisição válida."
+                )
+
+
 @st.fragment(run_every=INTERVALO_ATUALIZACAO_S)
 def painel(dados):
     caminho = dados / "telemetria.json"
@@ -82,10 +162,23 @@ def painel(dados):
     grafico = montar_grafico(telemetria)
     alarmes = montar_alarmes(telemetria)
 
-    historico = atualizar_historico(
-        st.session_state.get("historico", []),
-        telemetria,
-    )
+    caminho_banco = dados / NOME_BANCO
+    erro_historico = None
+    try:
+        registrar_telemetria(caminho_banco, telemetria)
+        total_persistido = contar_amostras(caminho_banco)
+        historico = carregar_historico(
+            caminho_banco,
+            LIMITE_HISTORICO_PADRAO,
+            sessao=telemetria.get("sessao"),
+        )
+    except ErroHistorico as falha:
+        erro_historico = str(falha)
+        total_persistido = 0
+        historico = atualizar_historico(
+            st.session_state.get("historico", []),
+            telemetria,
+        )
     st.session_state["historico"] = historico
 
     st.subheader("Estado atual")
@@ -100,8 +193,14 @@ def painel(dados):
         st.metric("Alertas ativos", len(alarmes))
 
     st.caption(
-        f"Sessão: {sessao} | Aquisição: {timestamp or 'desconhecida'}"
+        f"Sessão: {sessao} | Aquisição: {timestamp or 'desconhecida'} | "
+        f"Amostras no SQLite: {total_persistido}"
     )
+    if erro_historico:
+        st.warning(
+            "Histórico persistente indisponível; usando memória da sessão: "
+            f"{erro_historico}"
+        )
 
     if idade is not None and idade > LIMITE_OBSOLESCENCIA_S:
         st.warning(
@@ -119,22 +218,36 @@ def painel(dados):
     else:
         st.warning("Telemetria sem leituras.")
 
+    mostrar_atuacao(dados, telemetria)
+
     series, tags = montar_series(historico)
-    st.subheader("Histórico da sessão")
+    st.subheader("Histórico persistente")
     if tags and len(series) >= 2:
         st.line_chart(series, x="Ciclo", y=tags)
         st.caption(
-            f"{len(series)} aquisições nesta sessão. O histórico é mantido "
-            "somente na memória do supervisor e deduplica por sessão/ciclo."
+            f"{len(series)} aquisições no SQLite. O histórico sobrevive ao "
+            "recarregamento da página e deduplica por sessão/ciclo."
         )
     elif tags:
         st.info(
             "Aguardando novas aquisições para desenhar o histórico. "
-            "O gráfico cresce a cada ciclo novo recebido enquanto a página "
-            "estiver aberta."
+            "O gráfico cresce a cada ciclo novo gravado no SQLite."
         )
     else:
         st.info("O histórico ainda não possui leituras numéricas.")
+
+    try:
+        csv_historico = exportar_csv(caminho_banco)
+    except ErroHistorico as falha:
+        csv_historico = None
+        st.warning(f"Não foi possível preparar o CSV: {falha}")
+    if csv_historico is not None:
+        st.download_button(
+            "Exportar histórico em CSV",
+            data=csv_historico,
+            file_name="historico.csv",
+            mime="text/csv",
+        )
 
     mostrar_alarmes(alarmes)
 

@@ -2,6 +2,7 @@
 
 #include "modelo.hpp"
 
+#include <optional>
 #include <vector>
 
 // Portas do nucleo: contratos pequenos que o Controlador conhece.
@@ -47,4 +48,19 @@ class Relogio {
 public:
     virtual ~Relogio() = default;
     virtual long long agora_em_segundos() const = 0;
+};
+
+// Pedido opcional do operador. O supervisor grava o arquivo; o controlador
+// decide se ele pode substituir a politica automatica naquele ciclo.
+struct SolicitacaoOperador {
+    bool manual = false;
+    Atuadores atuadores;
+};
+
+// De onde vem a vontade do operador (arquivo proprio, memoria, rede...).
+// Ausencia de pedido significa "continue no modo automatico".
+class FonteSolicitacaoOperador {
+public:
+    virtual ~FonteSolicitacaoOperador() = default;
+    virtual std::optional<SolicitacaoOperador> ler() const = 0;
 };

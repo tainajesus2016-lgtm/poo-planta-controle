@@ -315,7 +315,9 @@ main -> fabrica -> Dependencias -> Controlador
               |                     |                     |
         FonteAquisicao      Publicador* / Estado      Estrategia
               |                     |                     |
-         LeitorPlanta         ..._Arquivo            Histerese
+         LeitorPlanta         ..._Arquivo       Histerese / Proporcional
+
+        FonteSolicitacaoOperador --> LeitorOperador --> operador_comando.json
 ```
 
 | Princípio | Onde aparece |
@@ -336,11 +338,24 @@ Para acrescentar código sem apagar nada:
 | Origem nova | classe que herda `FonteAquisicao` | montagem em `fabrica.cpp` |
 | Saída nova | `PublicadorTelemetria` ou `PublicadorComando` | montagem em `fabrica.cpp` |
 | Estado em outro lugar | classe que herda `RepositorioEstado` | montagem em `fabrica.cpp` |
+| Pedido do operador | classe que herda `FonteSolicitacaoOperador` | montagem em `fabrica.cpp` |
 | Tempo de teste | classe que herda `Relogio` | injetar em `Dependencias` |
 
 `tests/cpp/autorais_arquitetura.cpp` demonstra a injeção com objetos em memória:
 uma `EstrategiaFixa` e uma `RegraFixa` são usadas pelo mesmo `Controlador`, sem
 arquivos e sem alterar as classes existentes.
+
+### 7.2. Recursos além da etapa mínima
+
+- **Duas políticas reais:** `histerese` (padrão) e `proporcional`, escolhidas por
+  `--estrategia`; ambas testadas em `tests/cpp/autorais_estrategias.cpp`.
+- **Atuação pelo supervisor:** a tela mostra os atuadores observados e permite
+  publicar `operador_comando.json` em modo manual ou automático. O controlador
+  valida e continua sendo o único escritor de `comando_planta.json`.
+- **Histórico SQLite:** o supervisor grava `historico.db` (deduplicado por
+  sessão/ciclo) e desenha o histórico a partir dele.
+- **Exportação CSV:** a tela oferece o histórico completo em CSV, uma linha por
+  leitura, incluindo falhas com valor vazio.
 
 ## 8. Diagnóstico
 

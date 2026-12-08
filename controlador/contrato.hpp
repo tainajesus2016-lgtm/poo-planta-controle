@@ -17,6 +17,13 @@ const double nivel_desliga = 55.0;
 const double temperatura_liga = 24.0;
 const double temperatura_desliga = 28.0;
 
+// Politica proporcional: alvo e ganho de cada grandeza.
+// A saida e limitada a [0, 100], a mesma faixa dos atuadores.
+const double nivel_alvo = 50.0;
+const double temperatura_alvo = 26.0;
+const double ganho_nivel = 10.0;
+const double ganho_temperatura = 20.0;
+
 // Limites didaticos aceitos nas leituras e nos atuadores.
 const double leitura_min = 0.0;
 const double leitura_max = 100.0;

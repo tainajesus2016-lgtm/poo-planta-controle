@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include "dependencias.hpp"
@@ -24,6 +25,10 @@ public:
 
 private:
     int processar(double obsolescencia);
+
+    // Aplica o pedido manual apenas quando a aquisicao permite decidir.
+    // Sem pedido valido, devolve a decisao da politica automatica.
+    std::optional<Atuadores> decidir(const Aquisicao& aquisicao);
 
     Dependencias dependencias_;
 };

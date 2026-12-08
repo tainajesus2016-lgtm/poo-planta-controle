@@ -29,9 +29,11 @@ planta.json --> controlador --> telemetria.json --> supervisor
 | `telemetria.json` | controlador | supervisor | aquisição validada, estados e alarmes |
 | `comando_planta.json` | controlador | planta | próxima atuação solicitada |
 | `controlador_estado.json` | controlador | controlador | último ciclo processado, ids e comando pendente |
+| `operador_comando.json` | supervisor | controlador | pedido manual ou retorno ao automático (extensão) |
 
 Cada arquivo tem um único escritor. O supervisor não grava comandos diretamente
-na planta nem decide o controle.
+na planta nem decide o controle: ele apenas publica o pedido em
+`operador_comando.json`; o controlador valida e decide.
 
 ## 2. Linha de comando
 
@@ -247,6 +249,31 @@ padrão é `histerese`; `--estrategia NOME` escolhe outra política registrada.
 - Se faltar `LT-01`, faltar `TT-01` ou alguma leitura estiver em `falha`, a
   política não decide e o controlador não emite comando.
 - A decisão é uma sugestão; a planta só confirma a atuação no ciclo seguinte.
+
+### 6.1. Política `proporcional`
+
+Além da histerese, o projeto registra a política `proporcional`. Ela usa alvo e
+ganho fixos e satura a saída em `[0, 100]`:
+
+| Grandeza | Alvo | Ganho | Saída |
+|---|---|---|---|
+| Nível (`LT-01`) | `50.0` | `10.0` | `(50.0 - nivel) * 10.0` |
+| Temperatura (`TT-01`) | `26.0` | `20.0` | `(26.0 - temperatura) * 20.0` |
+
+Erro negativo (acima do alvo) produz zero, nunca atuação negativa. A classe
+`Proporcional` não guarda estado entre ciclos. Use
+`controlador --estrategia proporcional --dados DIR --uma-vez` para selecioná-la;
+`proporcional` aparece automaticamente em `--ajuda` por causa do registro.
+
+### 6.2. Pedido do operador
+
+O arquivo `operador_comando.json` contém `versao: 1`, `modo` (`manual` ou
+`automatico`) e `atuadores` com exatamente `bomba` e `aquecedor` em `[0, 100]`.
+Ausente, o controlador segue no automático. Em `manual`, o pedido substitui a
+saída da política somente se a aquisição for válida e não obsoleta. Em
+`automatico`, a política registrada volta a decidir. JSON inválido, versão
+errada, modo desconhecido ou atuador fora da faixa são ignorados com aviso no
+`stderr`, sem derrubar o controle.
 
 ## 7. Estado: `controlador_estado.json`
 
@@ -466,9 +493,12 @@ Regras que continuam valendo:
 
 ## 13. Extensões compatíveis
 
-- Comandos de operador pelo supervisor exigem um arquivo próprio, validação e
-  decisão final do controlador. O supervisor não deve escrever diretamente em
+- Comandos de operador pelo supervisor usam `operador_comando.json`, validação
+  e decisão final do controlador. O supervisor não escreve diretamente em
   `comando_planta.json`.
+- O supervisor pode manter `historico.db` (SQLite) com escrita exclusiva sua.
+  Cada aquisição é deduplicada por `(sessao, ciclo)` e pode ser exportada em CSV.
+  O banco é derivado de `telemetria.json`; apagá-lo não afeta o controle.
 - TCP é opcional; a execução por arquivos deve continuar funcionando.
 - Mudanças de tags, unidades, faixas, alarmes ou política exigem atualização
   deste contrato, dos fixtures e dos testes afetados.

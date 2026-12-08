@@ -20,4 +20,8 @@ struct Dependencias {
     std::unique_ptr<GerenciadorComandos> comandos;
     std::unique_ptr<AvaliadorAlarmes> alarmes;
     std::unique_ptr<Relogio> relogio;
+
+    // Opcional: quando nulo, o controlador opera somente no modo automatico.
+    // Testes antigos que montam Dependencias em memoria continuam validos.
+    std::unique_ptr<FonteSolicitacaoOperador> operador;
 };

@@ -19,6 +19,34 @@ Controlador::Controlador(std::string pasta_dados)
     : Controlador(
           dependencias_padrao(pasta_dados, contrato::estrategia_padrao)) {}
 
+std::optional<Atuadores> Controlador::decidir(const Aquisicao& aquisicao) {
+    // A decisao automatica tambem funciona como validacao da aquisicao:
+    // leitura ausente ou em falha continua impedindo qualquer comando.
+    const std::optional<Atuadores> automatica =
+        dependencias_.estrategia->decidir(aquisicao);
+    if (!automatica.has_value()) {
+        return std::nullopt;
+    }
+
+    if (!dependencias_.operador) {
+        return automatica;
+    }
+
+    try {
+        const std::optional<SolicitacaoOperador> solicitacao =
+            dependencias_.operador->ler();
+        if (solicitacao.has_value() && solicitacao->manual) {
+            return solicitacao->atuadores;
+        }
+    } catch (const std::exception& erro) {
+        // Um arquivo de operador invalido nao pode derrubar o controle.
+        std::cerr << "AVISO: pedido do operador ignorado: " << erro.what()
+                  << '\n';
+    }
+
+    return automatica;
+}
+
 // Processa uma aquisicao: avalia alarmes, decide, reconcilia o estado e grava.
 // Devolve o codigo de saida de uma execucao --uma-vez.
 int Controlador::processar(double obsolescencia) {
@@ -38,9 +66,8 @@ int Controlador::processar(double obsolescencia) {
     const std::vector<Alarme> alarmes =
         dependencias_.alarmes->avaliar(aquisicao, obsolescencia, agora);
 
-    // A histerese sempre acompanha a leitura, mesmo quando nao pode publicar.
-    const std::optional<Atuadores> decisao =
-        dependencias_.estrategia->decidir(aquisicao);
+    // A politica sempre acompanha a leitura, mesmo quando nao pode publicar.
+    const std::optional<Atuadores> decisao = decidir(aquisicao);
 
     const EstadoControlador estado = dependencias_.estado->carregar();
     const GerenciadorComandos::Resultado resultado =
