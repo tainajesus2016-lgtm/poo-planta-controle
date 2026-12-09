@@ -274,15 +274,64 @@ resultado. Não há percentual mínimo arbitrário nem promessa de qualidade por
 uma métrica isolada. A CI também gera os relatórios, disponíveis como artefato
 `cobertura` da execução correspondente ao commit.
 
-Mantenha no README da sua entrega uma matriz com **objeto/método, comportamento,
-teste, caso comum/fronteira/falha e lacuna conhecida**. Preserve as regressões
-anteriores ao acrescentar os casos da nova etapa.
+### 6.1. Matriz de testes da entrega
+
+A matriz abaixo associa cada objeto/método autoral ao comportamento esperado, ao
+teste que o executa, ao tipo de caso e à lacuna conhecida. Ela complementa os
+relatórios de cobertura: os testes fornecidos e os exemplos da planta não contam
+como cobertura do código da equipe. Preserve estas regressões ao acrescentar
+casos de uma etapa nova.
+
+| Objeto/método | Comportamento verificado | Teste | Caso | Lacuna conhecida |
+|---|---|---|---|---|
+| `LeitorPlanta::ler` | Converte `planta.json` válido e preserva `null`/status; recusa `{}`, `null`, `[]`, versão em texto, timestamp inválido, tag repetida, atuador extra e arquivo ausente | `tests/cpp/autorais_aquisicao.cpp` (blocos 1–2) | comum, fronteira, falha | JSON truncado no meio não tem caso próprio; o parser cobre por exceção |
+| `PublicadorTelemetriaArquivo::publicar` | Grava todos os campos, preserva `null`, inclui alarmes e substitui o arquivo anterior | `autorais_aquisicao.cpp` (bloco 3) | comum, fronteira, falha | Falha de escrita (permissão/disco cheio) não é simulada |
+| `PublicadorComandoArquivo::publicar` | Grava versão, sessão, id e exatamente dois atuadores | `autorais_controle.cpp` (`testar_comando`) | comum | — |
+| `RepositorioEstadoArquivo::carregar/salvar` | Estado ausente, JSON inválido ou sem campos vira vazio; roundtrip; pendente nulo | `autorais_controle.cpp` (`testar_estado`) | comum, fronteira, falha | Campos extras ou tipos trocados não são testados |
+| `Histerese::decidir` | Liga nos limites inferiores, desliga nos superiores, mantém o estado na faixa e preserva o estado após recusa | `autorais_controle.cpp` (`testar_histerese`) | comum, fronteira (45/55 e 24/28), falha (ausente/em falha) | Leitura só de temperatura (sem nível) não é testada |
+| `Proporcional::decidir` | Satura em erro grande, produz saída proporcional no erro intermediário, zera no alvo/acima e recusa leitura ausente/em falha | `autorais_estrategias.cpp` (`testar_proporcional`) | comum, fronteira (alvo e saturação), falha | Leituras fora de 0–100 e saída fracionária (ex.: 49,5) não são isoladas |
+| `registrar_estrategia/criar_estrategia/estrategias_disponiveis` | Registra e cria `proporcional`, mantém `histerese` e devolve a política correta | `autorais_estrategias.cpp` (`testar_registro`) | comum | Nome inexistente em `criar_estrategia` não é testado |
+| `GerenciadorComandosPadrao::avaliar` | Primeiro id 1, repete o id no mesmo ciclo, incrementa após confirmação, reinicia por sessão e expira pendente | `autorais_controle.cpp` (`testar_controlador`, `testar_expiracao`); `autorais_arquitetura.cpp` | comum, fronteira, falha | Id regressivo tem só o caso fornecido `test_id_regressivo_nao_substitui_estado` |
+| `Controlador::executar/processar` | Primeira execução, reprocessamento idempotente, ciclo novo, sessão nova, dados obsoletos, leitura em falha e entrada inválida (código 3) | `autorais_controle.cpp` (`testar_controlador`, `testar_sem_comando`) | comum, fronteira, falha | Códigos 4 (falha de gravação) e 5 (erro interno) e o modo contínuo não são exercitados |
+| `Controlador::decidir` + `LeitorOperador::ler` | Manual prevalece sobre a histerese, retorno ao automático, pedido inválido não derruba o controle, ausência = automático e fora da faixa é recusado | `autorais_operador.cpp` (`testar_leitor`, `testar_controlador`) | comum, fronteira, falha | Pedido manual com aquisição obsoleta não tem caso dedicado |
+| `AvaliadorSequencial::avaliar` + regras | Catálogo usa a regra injetada, mantém ordem determinística e produz os alarmes do contrato | `autorais_arquitetura.cpp`; `test_controlador.py` (fornecido) | comum, fronteira | As oito regras não têm um caso por código; a cobertura é indireta |
+| `tempo` (`validar_timestamp`, `segundos_do_timestamp`, `idade_dos_dados`, `dados_obsoletos`) | Aceita UTC do contrato, rejeita formato inválido e calcula idade/obsolescência | `autorais_aquisicao.cpp` (timestamp); `autorais_controle.cpp` (`testar_sem_comando`) | comum, falha | `segundos_do_timestamp` com datas extremas não tem caso direto |
+| `validacao` (`ler_leituras`, `ler_atuadores`, `ler_motivo_seguro`) | Converte e valida os trechos JSON do contrato | `autorais_aquisicao.cpp` | comum, fronteira, falha | `motivo_seguro` com tipo diferente de string não é testado |
+| `Arquivos` (fachada) | Delega leitura, telemetria, comando e estado aos adaptadores | `autorais_aquisicao.cpp`, `autorais_controle.cpp` | comum, fronteira | Não há teste específico da delegação; ela é exercitada pelos testes acima |
+| `carregar_telemetria` | Arquivo ausente, JSON inválido e raiz não-objeto devolvem erro sem exceção; telemetria válida devolve documento | `tests/autorais_supervisor.py::TestLeituraTelemetria` | comum, falha | Arquivo sem permissão de leitura não é testado |
+| `montar_linhas/montar_grafico` | Preserva tag, valor e unidade; ignora entradas malformadas, não numéricas, NaN e tag vazia | `autorais_supervisor.py::TestApresentacaoTelemetria` (5 casos) | comum, fronteira, falha | — |
+| `atualizar_historico/montar_series` | Deduplica por sessão/ciclo, respeita limite, descarta sessão anterior, ignora telemetria inválida e prepara séries por tag | `autorais_supervisor.py` (5 casos) | comum, fronteira | — |
+| `calcular_idade/montar_alarmes` | Calcula idade com agora fixo, devolve `None` para timestamp inválido e preserva código/mensagem/severidade | `autorais_supervisor.py` (4 casos) | comum, fronteira, falha | Fuso não-UTC não é testado |
+| `registrar_telemetria/contar_amostras` | Grava e deduplica por sessão/ciclo; ignora telemetria inválida | `tests/autorais_historico.py` (2 casos) | comum, fronteira, falha | Banco bloqueado ou corrompido não é simulado |
+| `carregar_historico` | Filtra por sessão, preserva ordem e respeita o limite | `autorais_historico.py` (2 casos) | comum, fronteira | — |
+| `exportar_csv` | Cabeçalho e valores, CSV vazio, leitura sem valor aparece com campo vazio | `autorais_historico.py` (3 casos) | comum, fronteira | Acentos e vírgulas no CSV não são testados |
+| `validar_solicitacao` | Aceita contrato válido e recusa lista, versão/modo errados, atuador faltando, fora da faixa e booleano | `tests/autorais_operacao.py` (1 caso com 6 subTest) | comum, fronteira, falha | — |
+| `carregar_solicitacao/salvar_solicitacao` | Ausente não é erro, JSON inválido devolve mensagem, fora do contrato devolve mensagem, gravação atômica sem `.tmp` e valores inválidos não criam arquivo | `autorais_operacao.py` (4 casos) | comum, fronteira, falha | Falha de escrita (disco cheio/permissão) não é simulada |
+| `app.py` (`formatar_idade`, `mostrar_atuacao`, `painel`) | Formata idade, monta painel, atuação manual, histórico e botão CSV | `test_supervisor.py` (fornecido, AppTest) | comum | **Lacuna principal:** `app.py` tem 42% de cobertura; painel manual, histórico e CSV não têm teste autoral |
 
 Os testes fornecidos verificam contratos observáveis e integração básica. Eles
 não provam a correção do controle, a aplicação de padrões, a qualidade da UML,
 a persistência nem o entendimento da equipe. Essas evidências dependem dos
 testes autorais, da inspeção do diff e da defesa. Workflows e testes são visíveis
 e editáveis no fork; CI verde não substitui a revisão técnica.
+
+### 6.2. Análise de cobertura e lacunas
+
+A leitura detalhada dos relatórios está em
+[docs/COBERTURA.md](docs/COBERTURA.md), com a reprodução do comando, as tabelas
+por arquivo e a justificativa de cada caminho não exercitado. Resumo da medição
+local (08/12/2026, commit `b9b63f0`):
+
+- C++ total: 55,1% de linhas, 30,5% de ramos e 72,3% de funções;
+- C++ sem a biblioteca `nlohmann/json.hpp`: 84,7% de linhas, 46,6% de ramos e
+  96,6% de funções;
+- Python total: 81% de instruções, 72% de ramos e 79% de cobertura combinada;
+- `supervisor/app.py`: 42% — a lacuna principal, justificada no documento.
+
+No ambiente local, três testes fornecidos estouraram o timeout sob
+instrumentação, então `make cobertura` retornou 1 e os percentuais são um limite
+inferior. Os relatórios são gravados mesmo assim. A CI do mesmo commit passou e
+publica o artefato `cobertura`; o download exige autenticação.
 
 ## 7. Padrões e organização
 
@@ -356,6 +405,21 @@ arquivos e sem alterar as classes existentes.
   sessão/ciclo) e desenha o histórico a partir dele.
 - **Exportação CSV:** a tela oferece o histórico completo em CSV, uma linha por
   leitura, incluindo falhas com valor vazio.
+
+### 7.3. Modelagem UML
+
+A modelagem da entrega está em [docs/UML.md](docs/UML.md), com:
+
+- diagrama de classes do controlador (portas, adaptadores, políticas e regras de
+  alarme);
+- diagrama de componentes do supervisor e dos arquivos;
+- diagrama de sequência de um ciclo do controlador;
+- tabela de decisões de modelagem (Strategy, Command, portas e adaptadores).
+
+A fonte editável em PlantUML fica em
+[docs/uml/classes.puml](docs/uml/classes.puml). O diagrama ASCII da seção 7.1
+continua servindo como visão rápida do fluxo; o UML detalha as relações entre as
+classes.
 
 ## 8. Diagnóstico
 
