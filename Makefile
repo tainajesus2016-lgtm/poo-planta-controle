@@ -1,7 +1,7 @@
 PYTHON ?= python3
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Werror -pedantic
-ETAPA ?= $(shell cat ETAPA_ATUAL)
+ETAPA ?= $(shell tr -d '\r\n' < ETAPA_ATUAL)
 BUILD_DIR ?= build
 CPP_SOURCES := $(shell find controlador -name '*.cpp' -type f)
 CPP_HEADERS := $(shell find controlador -type f \( -name '*.hpp' -o -name '*.h' \))
