@@ -1,0 +1,270 @@
+@startuml
+' Fonte PlantUML do diagrama de classes do controlador.
+' Equivalente Mermaid: docs/UML.md, seção 1.
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+package "Dominio" {
+  class Atuadores {
+    +bomba : double
+    +aquecedor : double
+  }
+
+  class Leitura {
+    +tag : string
+    +tipo : string
+    +valor : optional<double>
+    +unidade : string
+    +status : string
+  }
+
+  class Aquisicao {
+    +versao : int
+    +sessao : string
+    +ciclo : int
+    +timestamp : string
+    +leituras : vector<Leitura>
+    +atuadores : Atuadores
+    +ultimo_comando : int
+    +erro_comando : optional<string>
+    +motivo_seguro : optional<string>
+  }
+
+  class Alarme {
+    +codigo : string
+    +mensagem : string
+    +severidade : string
+  }
+
+  class Comando {
+    +versao : int
+    +sessao : string
+    +id : int
+    +atuadores : Atuadores
+  }
+
+  class EstadoControlador {
+    +versao : int
+    +sessao : string
+    +ultimo_ciclo_processado : int
+    +ultimo_id_confirmado : int
+    +id_pendente : optional<int>
+    +ciclo_emissao : int
+    +atuadores_pendentes : optional<Atuadores>
+  }
+
+  class SolicitacaoOperador {
+    +manual : bool
+    +atuadores : Atuadores
+  }
+}
+
+package "Portas" {
+  interface FonteAquisicao {
+    +ler() : Aquisicao
+  }
+
+  interface PublicadorTelemetria {
+    +publicar(aquisicao : Aquisicao, alarmes : vector<Alarme>)
+  }
+
+  interface PublicadorComando {
+    +publicar(comando : Comando)
+  }
+
+  interface RepositorioEstado {
+    +carregar() : EstadoControlador
+    +salvar(estado : EstadoControlador)
+  }
+
+  interface Estrategia {
+    +decidir(aquisicao : Aquisicao) : optional<Atuadores>
+  }
+
+  interface GerenciadorComandos {
+    +avaliar(estado : EstadoControlador, aquisicao : Aquisicao, decisao : optional<Atuadores>, obsoleto : bool) : Resultado
+  }
+
+  interface AvaliadorAlarmes {
+    +avaliar(aquisicao : Aquisicao, obsolescencia : double, agora : long long) : vector<Alarme>
+  }
+
+  interface Relogio {
+    +agora_em_segundos() : long long
+  }
+
+  interface FonteSolicitacaoOperador {
+    +ler() : optional<SolicitacaoOperador>
+  }
+
+  interface RegraAlarme {
+    +avaliar(aquisicao : Aquisicao, obsolescencia : double, agora : long long) : optional<Alarme>
+  }
+}
+
+package "Nucleo" {
+  class Controlador {
+    -dependencias_ : Dependencias
+    +Controlador(dependencias : Dependencias)
+    +Controlador(pasta : string)
+    +executar(uma_vez : bool, intervalo : double, obsolescencia : double) : int
+    -processar(obsolescencia : double) : int
+    -decidir(aquisicao : Aquisicao) : optional<Atuadores>
+  }
+
+  class Dependencias {
+    +aquisicao : FonteAquisicao
+    +telemetria : PublicadorTelemetria
+    +comando : PublicadorComando
+    +estado : RepositorioEstado
+    +estrategia : Estrategia
+    +comandos : GerenciadorComandos
+    +alarmes : AvaliadorAlarmes
+    +relogio : Relogio
+    +operador : FonteSolicitacaoOperador
+  }
+
+  class Fabrica <<composition root>> {
+    +dependencias_padrao(pasta : string, estrategia : string) : Dependencias
+  }
+
+  class RegistroEstrategias <<module>> {
+    +registrar_estrategia(nome : string, fabrica : FabricaEstrategia)
+    +criar_estrategia(nome : string) : Estrategia
+    +estrategias_disponiveis() : vector<string>
+  }
+}
+
+package "Adaptadores" {
+  class LeitorPlanta {
+    -pasta_ : string
+    +LeitorPlanta(pasta : string)
+    +ler() : Aquisicao
+  }
+
+  class LeitorOperador {
+    -pasta_ : string
+    +LeitorOperador(pasta : string)
+    +ler() : optional<SolicitacaoOperador>
+  }
+
+  class PublicadorTelemetriaArquivo {
+    -pasta_ : string
+    +PublicadorTelemetriaArquivo(pasta : string)
+    +publicar(aquisicao : Aquisicao, alarmes : vector<Alarme>)
+  }
+
+  class PublicadorComandoArquivo {
+    -pasta_ : string
+    +PublicadorComandoArquivo(pasta : string)
+    +publicar(comando : Comando)
+  }
+
+  class RepositorioEstadoArquivo {
+    -pasta_ : string
+    +RepositorioEstadoArquivo(pasta : string)
+    +carregar() : EstadoControlador
+    +salvar(estado : EstadoControlador)
+  }
+
+  class RelogioSistema {
+    +agora_em_segundos() : long long
+  }
+
+  class Arquivos {
+    -leitor_ : LeitorPlanta
+    -telemetria_ : PublicadorTelemetriaArquivo
+    -comando_ : PublicadorComandoArquivo
+    -estado_ : RepositorioEstadoArquivo
+    +ler_planta() : Aquisicao
+    +gravar_telemetria(aquisicao : Aquisicao, alarmes : vector<Alarme>)
+    +gravar_comando(comando : Comando)
+    +carregar_estado() : EstadoControlador
+    +salvar_estado(estado : EstadoControlador)
+  }
+}
+
+package "Politicas e comandos" {
+  class Histerese {
+    -atuais_ : Atuadores
+    +decidir(aquisicao : Aquisicao) : optional<Atuadores>
+  }
+
+  class Proporcional {
+    +decidir(aquisicao : Aquisicao) : optional<Atuadores>
+  }
+
+  class GerenciadorComandosPadrao {
+    +avaliar(estado : EstadoControlador, aquisicao : Aquisicao, decisao : optional<Atuadores>, obsoleto : bool) : Resultado
+  }
+}
+
+package "Alarmes" {
+  class AvaliadorSequencial {
+    -regras_ : vector<RegraAlarme>
+    +avaliar(aquisicao : Aquisicao, obsolescencia : double, agora : long long) : vector<Alarme>
+  }
+
+  class RegraNivelBaixo
+  class RegraNivelAlto
+  class RegraTemperaturaBaixa
+  class RegraTemperaturaAlta
+  class RegraLeituraFalha
+  class RegraLeituraAusente
+  class RegraComandoRejeitado
+  class RegraDadosObsoletos
+}
+
+Controlador *-- Dependencias
+Dependencias o-- FonteAquisicao
+Dependencias o-- PublicadorTelemetria
+Dependencias o-- PublicadorComando
+Dependencias o-- RepositorioEstado
+Dependencias o-- Estrategia
+Dependencias o-- GerenciadorComandos
+Dependencias o-- AvaliadorAlarmes
+Dependencias o-- Relogio
+Dependencias o-- FonteSolicitacaoOperador
+
+Controlador ..> Aquisicao : le
+Controlador ..> Comando : publica
+Controlador ..> EstadoControlador : reconcilia
+
+FonteAquisicao <|.. LeitorPlanta
+FonteSolicitacaoOperador <|.. LeitorOperador
+PublicadorTelemetria <|.. PublicadorTelemetriaArquivo
+PublicadorComando <|.. PublicadorComandoArquivo
+RepositorioEstado <|.. RepositorioEstadoArquivo
+Relogio <|.. RelogioSistema
+Estrategia <|.. Histerese
+Estrategia <|.. Proporcional
+GerenciadorComandos <|.. GerenciadorComandosPadrao
+AvaliadorAlarmes <|.. AvaliadorSequencial
+
+AvaliadorSequencial *-- RegraAlarme
+RegraAlarme <|.. RegraNivelBaixo
+RegraAlarme <|.. RegraNivelAlto
+RegraAlarme <|.. RegraTemperaturaBaixa
+RegraAlarme <|.. RegraTemperaturaAlta
+RegraAlarme <|.. RegraLeituraFalha
+RegraAlarme <|.. RegraLeituraAusente
+RegraAlarme <|.. RegraComandoRejeitado
+RegraAlarme <|.. RegraDadosObsoletos
+
+Arquivos *-- LeitorPlanta
+Arquivos *-- PublicadorTelemetriaArquivo
+Arquivos *-- PublicadorComandoArquivo
+Arquivos *-- RepositorioEstadoArquivo
+
+Fabrica ..> Dependencias : monta
+RegistroEstrategias ..> Estrategia : cria
+
+Aquisicao *-- Leitura
+Aquisicao *-- Atuadores
+Comando *-- Atuadores
+EstadoControlador *-- Atuadores
+SolicitacaoOperador *-- Atuadores
+AvaliadorAlarmes ..> Alarme : produz
+
+@enduml

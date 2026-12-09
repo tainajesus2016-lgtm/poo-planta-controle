@@ -11,6 +11,10 @@ planta Python --planta.json--> controlador C++ --telemetria.json--> Streamlit
       +------comando_planta.json-----+
 ```
 
+> **Ambiente de execução:** no WSL (Ubuntu), execute os comandos a partir da
+> raiz do projeto e use `python3` nos comandos Python. O `python3.15` é
+> específico do ambiente Windows e não existe no WSL.
+
 ## 1. Quem escreve e quem lê
 
 | Arquivo em `dados/` | Escritor | Leitor | Significado |
@@ -18,11 +22,28 @@ planta Python --planta.json--> controlador C++ --telemetria.json--> Streamlit
 | `planta.json` | planta | controlador | última aquisição e confirmação da atuação |
 | `comando_planta.json` | controlador | planta | próxima atuação solicitada |
 | `telemetria.json` | controlador | supervisor | aquisição validada, estados e alarmes |
+| `operador_comando.json` | supervisor | controlador | pedido manual ou retorno ao automático (extensão) |
 
 O supervisor não grava comandos diretamente na planta nem decide o controle.
-Na versão mínima, a operação é automática, com parâmetros configurados no controlador.
-Comandos de operador pelo supervisor são uma extensão: exigem arquivo próprio,
-validação e decisão pelo controlador, preservando o único escritor de cada arquivo.
+Na operação padrão, o controlador usa a política automática escolhida na linha
+de comando. O supervisor pode publicar um pedido em `operador_comando.json`;
+o controlador valida o pedido, confirma que a aquisição permite decidir e só
+então publica `comando_planta.json`. Assim cada arquivo continua com um único
+escritor.
+
+```json
+{
+  "versao": 1,
+  "modo": "manual",
+  "atuadores": {"bomba": 33.0, "aquecedor": 44.0}
+}
+```
+
+`modo` aceita `manual` ou `automatico`. Em `manual`, o controlador usa os
+atuadores pedidos; em `automatico`, volta a usar a política registrada. Arquivo
+ausente equivale a `automatico`. Pedido inválido é ignorado com aviso e não
+derruba o controle. Leitura ausente, leitura em falha ou aquisição obsoleta
+continuam impedindo qualquer comando.
 
 ## 2. Aquisição produzida pela planta
 
